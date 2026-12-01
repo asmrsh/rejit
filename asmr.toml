@@ -1,0 +1,16 @@
+[package]
+name = "rejit"
+version = "0.1.0"
+kind = "lib"
+entry = "src/rejit.s"
+arch = ["x86_64"]
+os = ["linux"]
+abi = "sysv"
+assembler = "gas"
+symbol_prefix = "rejit_"
+license = "MIT"
+repository = "https://github.com/asmrsh/rejit"
+description = "Pure x86_64 GAS assembly regex-to-native-x86_64 JIT compiler library (powered by jit, zero libc)"
+
+[dependencies]
+jit = "^0.1"
