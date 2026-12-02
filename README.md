@@ -18,3 +18,7 @@ Every pattern is compiled at runtime into W^X native x86_64 machine code:
 asmr add rejit
 asmr build
 ```
+
+## Documentation
+
+[Project documentation](https://asmrsh.github.io/rejit/) is generated from the package manifest and assembly source. Run `asmr docs` to open the same reference locally.
