@@ -3,11 +3,9 @@
 
 .include "gas-macros/equ.inc"
 .include "gas-macros/elf.inc"
+.include "gas-macros/mmap.inc"
 
-.equ SYS_MMAP,          9
 .equ SYS_MUNMAP,        11
-.equ PROT_RW,           3
-.equ MAP_FLAGS,         0x22
 .equ REJIT_PAGE_SIZE,   4096
 .equ EINVAL_NEG,        -22
 
@@ -225,14 +223,7 @@ rejit_compile:
     movq  %rdi, %r12            # pattern cursor
 
     # Allocate 4KB RejitHandle via mmap
-    movq  $SYS_MMAP, %rax
-    xorq  %rdi, %rdi
-    movq  $REJIT_PAGE_SIZE, %rsi
-    movq  $PROT_RW, %rdx
-    movq  $MAP_FLAGS, %r10
-    movq  $-1, %r8
-    xorq  %r9, %r9
-    syscall
+    gas_mmap_rw $REJIT_PAGE_SIZE
     cmpq  $-4095, %rax
     jae   .Lrc_fail
     movq  %rax, %r13            # handle
