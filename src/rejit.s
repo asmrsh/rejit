@@ -1,6 +1,8 @@
 # src/rejit.s — Pure x86_64 Linux GAS Regex-to-Native-x86_64 JIT Compiler
 # Powered by `jit` (W^X executable memory emitter). Zero libc, strict System V ABI.
 
+.include "gas-macros/equ.inc"
+
 .equ SYS_MMAP,          9
 .equ SYS_MUNMAP,        11
 .equ PROT_RW,           3
@@ -15,22 +17,14 @@
 #   +24:   ntokens     (8B)
 #   +64:   tokens      (64 * 8B = 512B; each token: +0 u16 bmap_idx, +2 u8 quant, +3 u8 kind)
 #   +576:  bitmaps     (64 * 32B = 2048B; 256-bit char class table per token)
-.equ RH_JIT,            0
-.equ RH_ANCHORED,       8
-.equ RH_CODE_SIZE,      16
-.equ RH_NTOKENS,        24
-.equ RH_FN_PTR,         32
-.equ RH_TOKENS,         64
+gas_equ RH_, "JIT, 0", "ANCHORED, 8", "CODE_SIZE, 16", "NTOKENS, 24", "FN_PTR, 32", "TOKENS, 64"
 .equ RH_BITMAPS,        576
 .equ MAX_TOKENS,        64
 
 .equ TOK_CHAR,          0
 .equ TOK_END_ANCHOR,    1
 
-.equ Q_ONCE,            0
-.equ Q_OPT,             1
-.equ Q_STAR,            2
-.equ Q_PLUS,            3
+gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 
 .section .rodata
 # Tiny x86_64 instruction byte snippets emitted into JIT buffer:
