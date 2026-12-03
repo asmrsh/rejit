@@ -2,6 +2,7 @@
 # Powered by `jit` (W^X executable memory emitter). Zero libc, strict System V ABI.
 
 .include "gas-macros/equ.inc"
+.include "gas-macros/elf.inc"
 
 .equ SYS_MMAP,          9
 .equ SYS_MUNMAP,        11
@@ -192,6 +193,7 @@ rejit_emit_test_char:
     ret
 
 # rejit_compile(rdi=pattern_cstr) -> rax = handle (or 0 on error)
+.gas_comdat rejit_compile
 .globl rejit_compile
 rejit_compile:
     pushq %rbp
@@ -697,6 +699,7 @@ rejit_compile:
     ret
 
 # rejit_match(rdi=handle, rsi=text_cstr) -> rax = 1 if matched, 0 otherwise
+.gas_comdat rejit_match
 .globl rejit_match
 rejit_match:
     pushq %r12
@@ -742,6 +745,7 @@ rejit_match:
     ret
 
 # rejit_code_size(rdi=handle) -> rax = emitted native x86_64 code bytes
+.gas_comdat rejit_code_size
 .globl rejit_code_size
 rejit_code_size:
     testq %rdi, %rdi
@@ -753,6 +757,7 @@ rejit_code_size:
     ret
 
 # rejit_destroy(rdi=handle) -> rax (0 ok, <0 err)
+.gas_comdat rejit_destroy
 .globl rejit_destroy
 rejit_destroy:
     pushq %r12
