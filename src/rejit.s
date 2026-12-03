@@ -27,20 +27,41 @@ gas_equ RH_, "JIT, 0", "ANCHORED, 8", "CODE_SIZE, 16", "NTOKENS, 24", "FN_PTR, 3
 
 gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 
+# Define bytes and derive the emitted length from the same source.
+.macro snippet name, bytes:vararg
+\name:
+    .byte \bytes
+    .set .Llen_\name, . - \name
+.endm
+
+# %r12 is the active JIT buffer in the compiler and its emit helpers.
+.macro emit_snippet name
+    movq  %r12, %rdi
+    leaq  \name(%rip), %rsi
+    movq  $.Llen_\name, %rdx
+    call  jit_emit_bytes
+.endm
+
+.macro emit_byte value
+    movq  %r12, %rdi
+    movq  $\value, %rsi
+    call  jit_emit_u8
+.endm
+
 .section .rodata
 # Tiny x86_64 instruction byte snippets emitted into JIT buffer:
-sn_load_chk:    .byte 0x0F, 0xB6, 0x07, 0x84, 0xC0             # movzbl (%rdi), %eax; testb %al, %al
-sn_btq_rsi:     .byte 0x48, 0x0F, 0xA3, 0x86                   # btq %rax, disp32(%rsi)  [+4B disp32]
-sn_inc_rdi:     .byte 0x48, 0xFF, 0xC7                         # incq %rdi
-sn_dec_rdi:     .byte 0x48, 0xFF, 0xCF                         # decq %rdi
-sn_ret0:        .byte 0x31, 0xC0, 0xC3                         # xorl %eax, %eax; ret
-sn_ret1:        .byte 0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3       # movl $1, %eax; ret
-sn_cmp_nul:     .byte 0x80, 0x3F, 0x00                         # cmpb $0, (%rdi)
-sn_push_rbx:    .byte 0x53, 0x48, 0x89, 0xFB                   # pushq %rbx; movq %rdi, %rbx
-sn_cmp_rbx:     .byte 0x48, 0x39, 0xDF                         # cmpq %rbx, %rdi
-sn_test_eax:    .byte 0x85, 0xC0                               # testl %eax, %eax
-sn_pop_ret:     .byte 0x5B, 0xC3                               # popq %rbx; ret
-sn_pop_ret0:    .byte 0x5B, 0x31, 0xC0, 0xC3                   # popq %rbx; xorl %eax, %eax; ret
+snippet sn_load_chk, 0x0F, 0xB6, 0x07, 0x84, 0xC0             # movzbl (%rdi), %eax; testb %al, %al
+snippet sn_btq_rsi, 0x48, 0x0F, 0xA3, 0x86                   # btq %rax, disp32(%rsi)  [+4B disp32]
+snippet sn_inc_rdi, 0x48, 0xFF, 0xC7                         # incq %rdi
+snippet sn_dec_rdi, 0x48, 0xFF, 0xCF                         # decq %rdi
+snippet sn_ret0, 0x31, 0xC0, 0xC3                         # xorl %eax, %eax; ret
+snippet sn_ret1, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3       # movl $1, %eax; ret
+snippet sn_cmp_nul, 0x80, 0x3F, 0x00                         # cmpb $0, (%rdi)
+snippet sn_push_rbx, 0x53, 0x48, 0x89, 0xFB                   # pushq %rbx; movq %rdi, %rbx
+snippet sn_cmp_rbx, 0x48, 0x39, 0xDF                         # cmpq %rbx, %rdi
+snippet sn_test_eax, 0x85, 0xC0                               # testl %eax, %eax
+snippet sn_pop_ret, 0x5B, 0xC3                               # popq %rbx; ret
+snippet sn_pop_ret0, 0x5B, 0x31, 0xC0, 0xC3                   # popq %rbx; xorl %eax, %eax; ret
 
 .section .text
 
@@ -162,20 +183,14 @@ rejit_emit_test_char:
     movq  %rdi, %r12            # jit
     movq  %rsi, %r13            # disp32
 
-    movq  %r12, %rdi
-    leaq  sn_load_chk(%rip), %rsi
-    movq  $5, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_load_chk
 
     movq  %r12, %rdi
     movq  $0x84, %rsi           # jz rel32
     call  jit_jcc_rel32
     movq  %rax, %r14            # jz patch pos
 
-    movq  %r12, %rdi
-    leaq  sn_btq_rsi(%rip), %rsi
-    movq  $4, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_btq_rsi
 
     movq  %r12, %rdi
     movq  %r13, %rsi
@@ -390,10 +405,7 @@ rejit_compile:
     movq  %rax, 8(%rsp)         # jz patch
     movq  %rdx, 16(%rsp)        # jnc patch
 
-    movq  %r12, %rdi
-    leaq  sn_inc_rdi(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_inc_rdi
 
     movq  %r12, %rdi
     call  jit_jmp_rel32
@@ -412,10 +424,7 @@ rejit_compile:
     movq  %r15, %rdx
     call  jit_patch_rel32
 
-    movq  %r12, %rdi
-    leaq  sn_ret0(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_ret0
 
     # patch jmp -> next_step (current pos)
     movq  %r12, %rdi
@@ -428,18 +437,12 @@ rejit_compile:
 
 .Lrc_em_end:
     # ---- TOK_END_ANCHOR ('$'): cmpb $0,(%rdi); je next; xor eax,eax; ret ----
-    movq  %r12, %rdi
-    leaq  sn_cmp_nul(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_cmp_nul
     movq  %r12, %rdi
     movq  $0x84, %rsi           # je next_step
     call  jit_jcc_rel32
     movq  %rax, 8(%rsp)
-    movq  %r12, %rdi
-    leaq  sn_ret0(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_ret0
     movq  %r12, %rdi
     call  jit_pos
     movq  %rax, %rdx
@@ -456,30 +459,18 @@ rejit_compile:
     movq  %rax, 8(%rsp)
     movq  %rdx, 16(%rsp)
 
-    movq  %r12, %rdi
-    movq  $0x57, %rsi           # pushq %rdi
-    call  jit_emit_u8
-    movq  %r12, %rdi
-    leaq  sn_inc_rdi(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_byte 0x57           # pushq %rdi
+    emit_snippet sn_inc_rdi
     movq  %r12, %rdi
     call  rejit_emit_call_rel32
     movq  %rax, 24(%rsp)        # call next_step
-    movq  %r12, %rdi
-    movq  $0x5F, %rsi           # popq %rdi
-    call  jit_emit_u8
-    movq  %r12, %rdi
-    leaq  sn_test_eax(%rip), %rsi
-    movq  $2, %rdx
-    call  jit_emit_bytes
+    emit_byte 0x5F           # popq %rdi
+    emit_snippet sn_test_eax
     movq  %r12, %rdi
     movq  $0x84, %rsi           # jz try0 (next_step)
     call  jit_jcc_rel32
     movq  %rax, 32(%rsp)
-    movq  %r12, %rdi
-    movq  $0xC3, %rsi           # ret (eax == 1)
-    call  jit_emit_u8
+    emit_byte 0xC3           # ret (eax == 1)
 
     # Patch jz, jnc, call, jz_try0 all to next_step!
     movq  %r12, %rdi
@@ -511,10 +502,7 @@ rejit_compile:
     movq  %rax, 8(%rsp)
     movq  %rdx, 16(%rsp)
 
-    movq  %r12, %rdi
-    leaq  sn_inc_rdi(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_inc_rdi
     movq  %r12, %rdi
     call  jit_jmp_rel32
     movq  %rax, 24(%rsp)        # jmp star_body
@@ -530,10 +518,7 @@ rejit_compile:
     movq  16(%rsp), %rsi
     movq  %r15, %rdx
     call  jit_patch_rel32
-    movq  %r12, %rdi
-    leaq  sn_ret0(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_ret0
 
     movq  %r12, %rdi
     call  jit_pos
@@ -545,10 +530,7 @@ rejit_compile:
 
 .Lrc_em_star:
     # ---- Q_STAR ('*'): greedy scan + full backtracking ----
-    movq  %r12, %rdi
-    leaq  sn_push_rbx(%rip), %rsi
-    movq  $4, %rdx              # pushq %rbx; movq %rdi, %rbx
-    call  jit_emit_bytes
+    emit_snippet sn_push_rbx
 
     # .Lscan:
     movq  %r12, %rdi
@@ -559,10 +541,7 @@ rejit_compile:
     call  rejit_emit_test_char
     movq  %rax, 8(%rsp)         # jz -> back
     movq  %rdx, 16(%rsp)        # jnc -> back
-    movq  %r12, %rdi
-    leaq  sn_inc_rdi(%rip), %rsi
-    movq  $3, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_inc_rdi
     movq  %r12, %rdi
     call  jit_jmp_rel32
     movq  %rax, %rsi
@@ -583,37 +562,24 @@ rejit_compile:
     movq  %r15, %rdx
     call  jit_patch_rel32
 
-    movq  %r12, %rdi
-    movq  $0x57, %rsi           # pushq %rdi
-    call  jit_emit_u8
+    emit_byte 0x57           # pushq %rdi
     movq  %r12, %rdi
     call  rejit_emit_call_rel32
     movq  %rax, 24(%rsp)        # call next_step
-    movq  %r12, %rdi
-    movq  $0x5F, %rsi           # popq %rdi
-    call  jit_emit_u8
-    movq  %r12, %rdi
-    leaq  sn_test_eax(%rip), %rsi
-    movq  $2, %rdx
-    call  jit_emit_bytes
+    emit_byte 0x5F           # popq %rdi
+    emit_snippet sn_test_eax
     movq  %r12, %rdi
     movq  $0x85, %rsi           # jnz ok
     call  jit_jcc_rel32
     movq  %rax, 8(%rsp)         # jnz ok patch
 
-    movq  %r12, %rdi
-    leaq  sn_cmp_rbx(%rip), %rsi
-    movq  $3, %rdx              # cmpq %rbx, %rdi
-    call  jit_emit_bytes
+    emit_snippet sn_cmp_rbx
     movq  %r12, %rdi
     movq  $0x84, %rsi           # je fail
     call  jit_jcc_rel32
     movq  %rax, 16(%rsp)        # je fail patch
 
-    movq  %r12, %rdi
-    leaq  sn_dec_rdi(%rip), %rsi
-    movq  $3, %rdx              # decq %rdi
-    call  jit_emit_bytes
+    emit_snippet sn_dec_rdi
     movq  %r12, %rdi
     call  jit_jmp_rel32
     movq  %rax, %rsi
@@ -628,10 +594,7 @@ rejit_compile:
     movq  %r12, %rdi
     movq  8(%rsp), %rsi
     call  jit_patch_rel32
-    movq  %r12, %rdi
-    leaq  sn_pop_ret(%rip), %rsi
-    movq  $2, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_pop_ret
 
     # .Lfail: popq %rbx; xorl %eax,%eax; ret
     movq  %r12, %rdi
@@ -640,10 +603,7 @@ rejit_compile:
     movq  %r12, %rdi
     movq  16(%rsp), %rsi
     call  jit_patch_rel32
-    movq  %r12, %rdi
-    leaq  sn_pop_ret0(%rip), %rsi
-    movq  $4, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_pop_ret0
 
     # Patch call -> next_step (current pos)
     movq  %r12, %rdi
@@ -659,10 +619,7 @@ rejit_compile:
 
 .Lrc_emit_accept:
     # Final accept state: movl $1, %eax; ret
-    movq  %r12, %rdi
-    leaq  sn_ret1(%rip), %rsi
-    movq  $6, %rdx
-    call  jit_emit_bytes
+    emit_snippet sn_ret1
 
     movq  %r12, %rdi
     call  jit_pos
