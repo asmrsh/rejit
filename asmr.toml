@@ -17,5 +17,8 @@ description = "Pure x86_64 GAS assembly regex-to-native-x86_64 JIT compiler libr
 [release.dependencies]
 jit = "0.1.7"
 
+[reuse]
+code_fingerprints = true
+
 [reuse.includes]
 "linux/syscall.inc" = ["LINUX_MUNMAP", "linux_syscall2"]
