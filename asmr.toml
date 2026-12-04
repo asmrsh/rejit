@@ -13,5 +13,6 @@ repository = "https://github.com/asmrsh/rejit"
 description = "Pure x86_64 GAS assembly regex-to-native-x86_64 JIT compiler library (powered by jit, zero libc)"
 
 [dependencies]
-jit = "^0.1.7"
-gas-macros = "^0.1.5"
+
+[release.dependencies]
+jit = "0.1.7"

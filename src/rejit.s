@@ -1,10 +1,12 @@
 # src/rejit.s — Pure x86_64 Linux GAS Regex-to-Native-x86_64 JIT Compiler
 # Powered by `jit` (W^X executable memory emitter). Zero libc, strict System V ABI.
 
-.include "gas-macros/stack.inc"
-.include "gas-macros/equ.inc"
-.include "gas-macros/elf.inc"
-.include "gas-macros/mmap.inc"
+.include "asmr-reuse/gas-macros/gas_push.inc"
+.include "asmr-reuse/gas-macros/gas_pop.inc"
+.include "asmr-reuse/gas-macros/gas_equ.inc"
+.include "asmr-reuse/gas-macros/gas_enum.inc"
+.include "asmr-reuse/gas-macros/.gas_comdat.inc"
+.include "asmr-reuse/gas-macros/gas_mmap_rw.inc"
 
 .equ SYS_MUNMAP,        11
 .equ REJIT_PAGE_SIZE,   4096
@@ -45,6 +47,14 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
     movq  %r12, %rdi
     movq  $\value, %rsi
     call  jit_emit_u8
+.endm
+
+# Emit a conditional jump and save its displacement offset.
+.macro emit_jcc opcode, slot
+    movq  %r12, %rdi
+    movq  $\opcode, %rsi
+    call  jit_jcc_rel32
+    movq  %rax, \slot
 .endm
 
 # Patch rel32 displacement slots to the current output offset.
@@ -180,10 +190,7 @@ rejit_emit_test_char:
 
     emit_snippet sn_load_chk
 
-    movq  %r12, %rdi
-    movq  $0x84, %rsi           # jz rel32
-    call  jit_jcc_rel32
-    movq  %rax, %r14            # jz patch pos
+    emit_jcc 0x84, %r14            # jz patch pos
 
     emit_snippet sn_btq_rsi
 
@@ -191,10 +198,7 @@ rejit_emit_test_char:
     movq  %r13, %rsi
     call  jit_emit_u32
 
-    movq  %r12, %rdi
-    movq  $0x83, %rsi           # jnc (jae) rel32
-    call  jit_jcc_rel32
-    movq  %rax, %rdx            # jnc patch pos
+    emit_jcc 0x83, %rdx            # jnc patch pos
     movq  %r14, %rax            # jz patch pos
 
     gas_pop r14, r13, r12
@@ -401,10 +405,7 @@ rejit_compile:
 .Lrc_em_end:
     # ---- TOK_END_ANCHOR ('$'): cmpb $0,(%rdi); je next; xor eax,eax; ret ----
     emit_snippet sn_cmp_nul
-    movq  %r12, %rdi
-    movq  $0x84, %rsi           # je next_step
-    call  jit_jcc_rel32
-    movq  %rax, 8(%rsp)
+    emit_jcc 0x84, 8(%rsp)
     emit_snippet sn_ret0
     patch_current 8
     jmp   .Lrc_em_next
@@ -422,10 +423,7 @@ rejit_compile:
     movq  %rax, 24(%rsp)        # call next_step
     emit_byte 0x5F           # popq %rdi
     emit_snippet sn_test_eax
-    movq  %r12, %rdi
-    movq  $0x84, %rsi           # jz try0 (next_step)
-    call  jit_jcc_rel32
-    movq  %rax, 32(%rsp)
+    emit_jcc 0x84, 32(%rsp)
     emit_byte 0xC3           # ret (eax == 1)
 
     # Patch jz, jnc, call, jz_try0 all to next_step!
@@ -478,16 +476,10 @@ rejit_compile:
     movq  %rax, 24(%rsp)        # call next_step
     emit_byte 0x5F           # popq %rdi
     emit_snippet sn_test_eax
-    movq  %r12, %rdi
-    movq  $0x85, %rsi           # jnz ok
-    call  jit_jcc_rel32
-    movq  %rax, 8(%rsp)         # jnz ok patch
+    emit_jcc 0x85, 8(%rsp)         # jnz ok patch
 
     emit_snippet sn_cmp_rbx
-    movq  %r12, %rdi
-    movq  $0x84, %rsi           # je fail
-    call  jit_jcc_rel32
-    movq  %rax, 16(%rsp)        # je fail patch
+    emit_jcc 0x84, 16(%rsp)        # je fail patch
 
     emit_snippet sn_dec_rdi
     movq  %r12, %rdi

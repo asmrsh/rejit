@@ -1,5 +1,6 @@
 # tests/test_rejit.s — Comprehensive native x86_64 JIT regex test suite
-.include "gas-macros/stack.inc"
+.include "asmr-reuse/gas-macros/gas_push.inc"
+.include "asmr-reuse/gas-macros/gas_pop.inc"
 .include "rejit/rejit.inc"
 
 .section .rodata
