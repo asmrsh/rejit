@@ -48,26 +48,21 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 .endm
 
 # Patch rel32 displacement slots to the current output offset.
-.macro patch_current slot
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  \slot(%rsp), %rsi
-    call  jit_patch_rel32
-.endm
-
-# Also retain the shared target in %r15 for callers that need it later.
-.macro patch_current_many slots:vararg
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %r15
+.macro patch_current slots:vararg
     .irp slot, \slots
         movq  %r12, %rdi
         movq  \slot(%rsp), %rsi
-        movq  %r15, %rdx
-        call  jit_patch_rel32
+        call  jit_patch_here
     .endr
+.endm
+
+# The token emitter keeps the bitmap displacement and failure slots in its frame.
+.macro emit_token_test
+    movq  %r12, %rdi
+    movq  0(%rsp), %rsi
+    call  rejit_emit_test_char
+    movq  %rax, 8(%rsp)
+    movq  %rdx, 16(%rsp)
 .endm
 
 .section .rodata
@@ -173,21 +168,6 @@ rejit_bmap_fill_escape:
     call  rejit_bmap_set
 .Lrfe_done:
     popq  %r12
-    ret
-
-# Internal: rejit_emit_call_rel32(rdi=jit) -> rax=patch_pos
-rejit_emit_call_rel32:
-    pushq %r12
-    movq  %rdi, %r12
-    movq  $0xE8, %rsi           # call rel32
-    call  jit_emit_u8
-    movq  %r12, %rdi
-    call  jit_pos
-    pushq %rax
-    movq  %r12, %rdi
-    xorq  %rsi, %rsi
-    call  jit_emit_u32
-    gas_pop rax, r12
     ret
 
 # Internal: rejit_emit_test_char(rdi=jit, rsi=disp32) -> emits:
@@ -401,11 +381,7 @@ rejit_compile:
     je    .Lrc_em_plus
 
     # ---- Q_ONCE: test char; on fail jump to ret0; inc rdi; fallthrough to next step ----
-    movq  %r12, %rdi
-    movq  0(%rsp), %rsi
-    call  rejit_emit_test_char
-    movq  %rax, 8(%rsp)         # jz patch
-    movq  %rdx, 16(%rsp)        # jnc patch
+    emit_token_test
 
     emit_snippet sn_inc_rdi
 
@@ -414,7 +390,7 @@ rejit_compile:
     movq  %rax, 24(%rsp)        # jmp next_step patch
 
     # fail block: xor eax,eax; ret
-    patch_current_many 8, 16
+    patch_current 8, 16
 
     emit_snippet sn_ret0
 
@@ -435,16 +411,14 @@ rejit_compile:
 
 .Lrc_em_opt:
     # ---- Q_OPT ('?'): greedy try 1 (push rdi; inc rdi; call next; pop rdi; test eax; jnz ret) else fallthrough ----
-    movq  %r12, %rdi
-    movq  0(%rsp), %rsi
-    call  rejit_emit_test_char
-    movq  %rax, 8(%rsp)
-    movq  %rdx, 16(%rsp)
+    emit_token_test
 
     emit_byte 0x57           # pushq %rdi
     emit_snippet sn_inc_rdi
     movq  %r12, %rdi
-    call  rejit_emit_call_rel32
+    call  jit_call_rel32
+    testq %rax, %rax
+    js    .Lrc_free_jit
     movq  %rax, 24(%rsp)        # call next_step
     emit_byte 0x5F           # popq %rdi
     emit_snippet sn_test_eax
@@ -455,23 +429,19 @@ rejit_compile:
     emit_byte 0xC3           # ret (eax == 1)
 
     # Patch jz, jnc, call, jz_try0 all to next_step!
-    patch_current_many 8, 16, 24, 32
+    patch_current 8, 16, 24, 32
     jmp   .Lrc_em_next
 
 .Lrc_em_plus:
     # ---- Q_PLUS ('+'): require 1 match first, then fall into Q_STAR greedy backtrack ----
-    movq  %r12, %rdi
-    movq  0(%rsp), %rsi
-    call  rejit_emit_test_char
-    movq  %rax, 8(%rsp)
-    movq  %rdx, 16(%rsp)
+    emit_token_test
 
     emit_snippet sn_inc_rdi
     movq  %r12, %rdi
     call  jit_jmp_rel32
     movq  %rax, 24(%rsp)        # jmp star_body
 
-    patch_current_many 8, 16
+    patch_current 8, 16
     emit_snippet sn_ret0
 
     patch_current 24
@@ -485,11 +455,7 @@ rejit_compile:
     movq  %r12, %rdi
     call  jit_pos
     movq  %rax, 32(%rsp)        # scan_pos
-    movq  %r12, %rdi
-    movq  0(%rsp), %rsi
-    call  rejit_emit_test_char
-    movq  %rax, 8(%rsp)         # jz -> back
-    movq  %rdx, 16(%rsp)        # jnc -> back
+    emit_token_test
     emit_snippet sn_inc_rdi
     movq  %r12, %rdi
     call  jit_jmp_rel32
@@ -499,11 +465,16 @@ rejit_compile:
     call  jit_patch_rel32
 
     # .Lback:
-    patch_current_many 8, 16
+    movq  %r12, %rdi
+    call  jit_pos
+    movq  %rax, %r15            # back_pos for the loop retry
+    patch_current 8, 16
 
     emit_byte 0x57           # pushq %rdi
     movq  %r12, %rdi
-    call  rejit_emit_call_rel32
+    call  jit_call_rel32
+    testq %rax, %rax
+    js    .Lrc_free_jit
     movq  %rax, 24(%rsp)        # call next_step
     emit_byte 0x5F           # popq %rdi
     emit_snippet sn_test_eax
