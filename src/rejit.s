@@ -260,9 +260,10 @@ rejit_emit_test_char:
     gas_pop r14, r13, r12
     ret
 
+.globl rejit_compile, rejit_match, rejit_code_size, rejit_destroy
+
 # rejit_compile(rdi=pattern_cstr) -> rax = handle (or 0 on error)
 .gas_comdat rejit_compile
-.globl rejit_compile
 rejit_compile:
     gas_push rbp
     movq  %rsp, %rbp
@@ -522,7 +523,6 @@ rejit_compile:
 
 # rejit_match(rdi=handle, rsi=text_cstr) -> rax = 1 if matched, 0 otherwise
 .gas_comdat rejit_match
-.globl rejit_match
 rejit_match:
     gas_push r12, r13, r14
     testq %rdi, %rdi
@@ -560,7 +560,6 @@ rejit_match:
 
 # rejit_code_size(rdi=handle) -> rax = emitted native x86_64 code bytes
 .gas_comdat rejit_code_size
-.globl rejit_code_size
 rejit_code_size:
     testq %rdi, %rdi
     jz    .Lrcs_zero
@@ -572,7 +571,6 @@ rejit_code_size:
 
 # rejit_destroy(rdi=handle) -> rax (0 ok, <0 err)
 .gas_comdat rejit_destroy
-.globl rejit_destroy
 rejit_destroy:
     gas_push r12
     testq %rdi, %rdi
