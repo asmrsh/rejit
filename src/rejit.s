@@ -96,6 +96,27 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
     movq  %rdx, 16(%rsp)
 .endm
 
+# Require a matching byte, then consume it and skip the failure return.
+.macro emit_required_token
+    emit_token_test
+    emit_snippet sn_inc_rdi
+    emit_branch_slot jit_jmp_rel32, 24(%rsp)
+    patch_current 8, 16
+    emit_snippet sn_ret0
+    patch_current 24
+.endm
+
+# Try the next token while preserving the input cursor for backtracking.
+.macro emit_try_next advance=
+    emit_byte 0x57           # pushq %rdi
+    .ifnb \advance
+        emit_snippet \advance
+    .endif
+    emit_branch_slot jit_call_rel32, 24(%rsp), .Lrc_free_jit
+    emit_byte 0x5F           # popq %rdi
+    emit_snippet sn_test_eax
+.endm
+
 .section .rodata
 # Tiny x86_64 instruction byte snippets emitted into JIT buffer:
 snippet sn_load_chk, 0x0F, 0xB6, 0x07, 0x84, 0xC0             # movzbl (%rdi), %eax; testb %al, %al
@@ -398,20 +419,8 @@ rejit_compile:
     cmpb  $Q_PLUS, %al
     je    .Lrc_em_plus
 
-    # ---- Q_ONCE: test char; on fail jump to ret0; inc rdi; fallthrough to next step ----
-    emit_token_test
-
-    emit_snippet sn_inc_rdi
-
-    emit_branch_slot jit_jmp_rel32, 24(%rsp)
-
-    # fail block: xor eax,eax; ret
-    patch_current 8, 16
-
-    emit_snippet sn_ret0
-
-    # patch jmp -> next_step (current pos)
-    patch_current 24
+    # Q_ONCE: require one match.
+    emit_required_token
     jmp   .Lrc_em_next
 
 .Lrc_em_end:
@@ -426,11 +435,7 @@ rejit_compile:
     # ---- Q_OPT ('?'): greedy try 1 (push rdi; inc rdi; call next; pop rdi; test eax; jnz ret) else fallthrough ----
     emit_token_test
 
-    emit_byte 0x57           # pushq %rdi
-    emit_snippet sn_inc_rdi
-    emit_branch_slot jit_call_rel32, 24(%rsp), .Lrc_free_jit
-    emit_byte 0x5F           # popq %rdi
-    emit_snippet sn_test_eax
+    emit_try_next sn_inc_rdi
     emit_jcc 0x84, 32(%rsp)
     emit_byte 0xC3           # ret (eax == 1)
 
@@ -439,17 +444,8 @@ rejit_compile:
     jmp   .Lrc_em_next
 
 .Lrc_em_plus:
-    # ---- Q_PLUS ('+'): require 1 match first, then fall into Q_STAR greedy backtrack ----
-    emit_token_test
-
-    emit_snippet sn_inc_rdi
-    emit_branch_slot jit_jmp_rel32, 24(%rsp)
-
-    patch_current 8, 16
-    emit_snippet sn_ret0
-
-    patch_current 24
-    # fall through directly to Q_STAR!
+    # Q_PLUS: require one match, then fall through to Q_STAR.
+    emit_required_token
 
 .Lrc_em_star:
     # ---- Q_STAR ('*'): greedy scan + full backtracking ----
@@ -469,10 +465,7 @@ rejit_compile:
     movq  %rax, %r15            # back_pos for the loop retry
     patch_current 8, 16
 
-    emit_byte 0x57           # pushq %rdi
-    emit_branch_slot jit_call_rel32, 24(%rsp), .Lrc_free_jit
-    emit_byte 0x5F           # popq %rdi
-    emit_snippet sn_test_eax
+    emit_try_next
     emit_jcc 0x85, 8(%rsp)         # jnz ok patch
 
     emit_snippet sn_cmp_rbx
