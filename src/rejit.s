@@ -127,6 +127,21 @@ rejit_bmap_invert:
     ret
 
 # Internal: rejit_bmap_fill_escape(rdi=bmap32, rsi=ch)
+.macro fill_range lo, hi
+    movq  %r12, %rdi
+    movq  $\lo, %rsi
+    movq  $\hi, %rdx
+    call  rejit_bmap_set_range
+.endm
+
+.macro fill_chars chars:vararg
+    .irp char, \chars
+        movq  %r12, %rdi
+        movq  $\char, %rsi
+        call  rejit_bmap_set
+    .endr
+.endm
+
 rejit_bmap_fill_escape:
     pushq %r12
     movq  %rdi, %r12
@@ -141,44 +156,22 @@ rejit_bmap_fill_escape:
     call  rejit_bmap_set
     jmp   .Lrfe_done
 .Lrfe_d:
-    movq  %r12, %rdi
-    movq  $'0', %rsi
-    movq  $'9', %rdx
-    call  rejit_bmap_set_range
+    fill_range '0', '9'
     jmp   .Lrfe_done
 .Lrfe_w:
-    movq  %r12, %rdi
-    movq  $'0', %rsi
-    movq  $'9', %rdx
-    call  rejit_bmap_set_range
-    movq  %r12, %rdi
-    movq  $'A', %rsi
-    movq  $'Z', %rdx
-    call  rejit_bmap_set_range
-    movq  %r12, %rdi
-    movq  $'a', %rsi
-    movq  $'z', %rdx
-    call  rejit_bmap_set_range
-    movq  %r12, %rdi
-    movq  $'_', %rsi
-    call  rejit_bmap_set
+    fill_range '0', '9'
+    fill_range 'A', 'Z'
+    fill_range 'a', 'z'
+    fill_chars '_'
     jmp   .Lrfe_done
 .Lrfe_s:
-    movq  %r12, %rdi
-    movq  $' ', %rsi
-    call  rejit_bmap_set
-    movq  %r12, %rdi
-    movq  $9, %rsi
-    call  rejit_bmap_set
-    movq  %r12, %rdi
-    movq  $10, %rsi
-    call  rejit_bmap_set
-    movq  %r12, %rdi
-    movq  $13, %rsi
-    call  rejit_bmap_set
+    fill_chars ' ', 9, 10, 13
 .Lrfe_done:
     popq  %r12
     ret
+
+.purgem fill_range
+.purgem fill_chars
 
 # Internal: rejit_emit_test_char(rdi=jit, rsi=disp32) -> emits:
 #   movzbl (%rdi), %eax; testb %al, %al; jz +fail; btq %rax, disp32(%rsi); jnc +fail
