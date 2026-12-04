@@ -60,78 +60,43 @@ check_re:
     gas_pop r14, r13, r12
     ret
 
+.macro check_case pattern, text, expected
+    leaq  \pattern(%rip), %rdi
+    leaq  \text(%rip), %rsi
+    .if \expected
+        movq  $\expected, %rdx
+    .else
+        xorq  %rdx, %rdx
+    .endif
+    call  check_re
+.endm
+
 .globl _start
 _start:
     # 1. Anchored shorthand classes \s+ \w+
-    leaq  pat1(%rip), %rdi
-    leaq  s1_ok(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat1(%rip), %rdi
-    leaq  s1_no(%rip), %rsi
-    xorq  %rdx, %rdx
-    call  check_re
+    check_case pat1, s1_ok, 1
+    check_case pat1, s1_no, 0
 
     # 2. Unanchored character class ranges [a-z]+[0-9]+
-    leaq  pat2(%rip), %rdi
-    leaq  s2_ok(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat2(%rip), %rdi
-    leaq  s2_no(%rip), %rsi
-    xorq  %rdx, %rdx
-    call  check_re
+    check_case pat2, s2_ok, 1
+    check_case pat2, s2_no, 0
 
     # 3. Greedy backtracking ^a+a$
-    leaq  pat3(%rip), %rdi
-    leaq  s3_ok(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat3(%rip), %rdi
-    leaq  s3_no(%rip), %rsi
-    xorq  %rdx, %rdx
-    call  check_re
+    check_case pat3, s3_ok, 1
+    check_case pat3, s3_no, 0
 
     # 4. Wildcard + optional ^foo.?bar$
-    leaq  pat4(%rip), %rdi
-    leaq  s4_ok1(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat4(%rip), %rdi
-    leaq  s4_ok2(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat4(%rip), %rdi
-    leaq  s4_no(%rip), %rsi
-    xorq  %rdx, %rdx
-    call  check_re
+    check_case pat4, s4_ok1, 1
+    check_case pat4, s4_ok2, 1
+    check_case pat4, s4_no, 0
 
     # 5. Negated character class ^[^0-9]+$
-    leaq  pat5(%rip), %rdi
-    leaq  s5_ok(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat5(%rip), %rdi
-    leaq  s5_no(%rip), %rsi
-    xorq  %rdx, %rdx
-    call  check_re
+    check_case pat5, s5_ok, 1
+    check_case pat5, s5_no, 0
 
     # 6. Greedy star backtracking .*world$
-    leaq  pat6(%rip), %rdi
-    leaq  s6_ok(%rip), %rsi
-    movq  $1, %rdx
-    call  check_re
-
-    leaq  pat6(%rip), %rdi
-    leaq  s6_no(%rip), %rsi
-    xorq  %rdx, %rdx
-    call  check_re
+    check_case pat6, s6_ok, 1
+    check_case pat6, s6_no, 0
 
     std_exit $0
 

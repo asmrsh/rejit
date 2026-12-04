@@ -28,6 +28,15 @@ gas_equ RH_, "JIT, 0", "ANCHORED, 8", "CODE_SIZE, 16", "NTOKENS, 24", "FN_PTR, 3
 
 gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 
+.macro dispatch_quantifier prefix, opt, star, plus
+    cmpb  \opt, %al
+    je    \prefix\()OPT
+    cmpb  \star, %al
+    je    \prefix\()STAR
+    cmpb  \plus, %al
+    je    \prefix\()PLUS
+.endm
+
 # Add the current byte to the token bitmap and resume parsing.
 .macro consume_literal next
     movq  %rbx, %rdi
@@ -170,10 +179,9 @@ rejit_bmap_set_range:
 
 # Internal: rejit_bmap_invert(rdi=bmap32) — inverts bits 1..255 (bit 0 stays 0)
 rejit_bmap_invert:
-    notq  0(%rdi)
-    notq  8(%rdi)
-    notq  16(%rdi)
-    notq  24(%rdi)
+    .irp offset, 0, 8, 16, 24
+        notq  \offset(%rdi)
+    .endr
     andq  $-2, 0(%rdi)          # clear bit 0 (NUL never matches)
     ret
 
@@ -364,24 +372,16 @@ rejit_compile:
 
 .Lrc_check_quant:
     movzbl (%r12), %eax
-    cmpb  $'?', %al
-    je    .Lrc_q_opt
-    cmpb  $'*', %al
-    je    .Lrc_q_star
-    cmpb  $'+', %al
-    je    .Lrc_q_plus
+    dispatch_quantifier .Lrc_q_, $'?', $'*', $'+'
     jmp   .Lrc_tok_next
-.Lrc_q_opt:
-    movb  $Q_OPT, 2(%r15)
+.irp quantifier, OPT, STAR, PLUS
+.Lrc_q_\quantifier:
+    movb  $Q_\quantifier, 2(%r15)
     incq  %r12
-    jmp   .Lrc_tok_next
-.Lrc_q_star:
-    movb  $Q_STAR, 2(%r15)
-    incq  %r12
-    jmp   .Lrc_tok_next
-.Lrc_q_plus:
-    movb  $Q_PLUS, 2(%r15)
-    incq  %r12
+    .if Q_\quantifier != Q_PLUS
+        jmp   .Lrc_tok_next
+    .endif
+.endr
 .Lrc_tok_next:
     incq  %r14
     jmp   .Lrc_parse_loop
@@ -413,12 +413,7 @@ rejit_compile:
     movq  %rax, 0(%rsp)         # save disp32
 
     movzbl 2(%r15), %eax        # quant
-    cmpb  $Q_OPT, %al
-    je    .Lrc_em_opt
-    cmpb  $Q_STAR, %al
-    je    .Lrc_em_star
-    cmpb  $Q_PLUS, %al
-    je    .Lrc_em_plus
+    dispatch_quantifier .Lrc_em_, $Q_OPT, $Q_STAR, $Q_PLUS
 
     # Q_ONCE: require one match.
     emit_required_token
@@ -432,7 +427,7 @@ rejit_compile:
     patch_current 8
     jmp   .Lrc_em_next
 
-.Lrc_em_opt:
+.Lrc_em_OPT:
     # ---- Q_OPT ('?'): greedy try 1 (push rdi; inc rdi; call next; pop rdi; test eax; jnz ret) else fallthrough ----
     emit_token_test
 
@@ -444,11 +439,11 @@ rejit_compile:
     patch_current 8, 16, 24, 32
     jmp   .Lrc_em_next
 
-.Lrc_em_plus:
+.Lrc_em_PLUS:
     # Q_PLUS: require one match, then fall through to Q_STAR.
     emit_required_token
 
-.Lrc_em_star:
+.Lrc_em_STAR:
     # ---- Q_STAR ('*'): greedy scan + full backtracking ----
     emit_snippet sn_push_rbx
 
