@@ -54,6 +54,11 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 .endm
 
 # %r12 is the active JIT buffer in the compiler and its emit helpers.
+.macro jit_buffer_call target
+    movq  %r12, %rdi
+    call  \target
+.endm
+
 .macro emit_snippet name
     movq  %r12, %rdi
     leaq  \name(%rip), %rsi
@@ -77,8 +82,7 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 
 # Save a call or jump displacement offset for later patching.
 .macro emit_branch_slot emitter, slot, fail=
-    movq  %r12, %rdi
-    call  \emitter
+    jit_buffer_call \emitter
     .ifnb \fail
         testq %rax, %rax
         js    \fail
@@ -88,8 +92,7 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 
 # Emit an unconditional jump to an already known output offset.
 .macro emit_jump_to target
-    movq  %r12, %rdi
-    call  jit_jmp_rel32
+    jit_buffer_call jit_jmp_rel32
     movq  %rax, %rsi
     movq  %r12, %rdi
     movq  \target, %rdx
@@ -448,16 +451,14 @@ rejit_compile:
     emit_snippet sn_push_rbx
 
     # .Lscan:
-    movq  %r12, %rdi
-    call  jit_pos
+    jit_buffer_call jit_pos
     movq  %rax, 32(%rsp)        # scan_pos
     emit_token_test
     emit_snippet sn_inc_rdi
     emit_jump_to 32(%rsp)
 
     # .Lback:
-    movq  %r12, %rdi
-    call  jit_pos
+    jit_buffer_call jit_pos
     movq  %rax, %r15            # back_pos for the loop retry
     patch_current 8, 16
 
@@ -489,13 +490,11 @@ rejit_compile:
     # Final accept state: movl $1, %eax; ret
     emit_snippet sn_ret1
 
-    movq  %r12, %rdi
-    call  jit_pos
+    jit_buffer_call jit_pos
     movq  %rax, RH_CODE_SIZE(%r13)
 
     # Finalize W^X (PROT_READ | PROT_EXEC) -> returns fn_ptr in rax (or 0 on error)
-    movq  %r12, %rdi
-    call  jit_finalize
+    jit_buffer_call jit_finalize
     testq %rax, %rax
     jz    .Lrc_free_jit
     movq  %rax, RH_FN_PTR(%r13)
@@ -504,8 +503,7 @@ rejit_compile:
     jmp   .Lrc_done
 
 .Lrc_free_jit:
-    movq  %r12, %rdi
-    call  jit_destroy
+    jit_buffer_call jit_destroy
 .Lrc_free_fail:
     linux_syscall2 $LINUX_MUNMAP, %r13, $REJIT_PAGE_SIZE
 .Lrc_fail:
