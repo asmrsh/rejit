@@ -1,6 +1,7 @@
 # tests/test_rejit.s — Comprehensive native x86_64 JIT regex test suite
 .include "asmr-reuse/gas-macros/gas_push.inc"
 .include "asmr-reuse/gas-macros/gas_pop.inc"
+.include "asmr-reuse/std/std_exit.inc"
 .include "rejit/rejit.inc"
 
 .section .rodata
@@ -132,11 +133,7 @@ _start:
     xorq  %rdx, %rdx
     call  check_re
 
-    movq  $60, %rax
-    xorq  %rdi, %rdi
-    syscall
+    std_exit $0
 
 .Lfail:
-    movq  $60, %rax
-    movq  $1, %rdi
-    syscall
+    std_exit $1
