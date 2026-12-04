@@ -207,7 +207,7 @@ rejit_bmap_invert:
 .endm
 
 rejit_bmap_fill_escape:
-    pushq %r12
+    gas_push r12
     movq  %rdi, %r12
     cmpb  $'d', %sil
     je    .Lrfe_d
@@ -230,7 +230,7 @@ rejit_bmap_fill_escape:
 .Lrfe_s:
     fill_chars ' ', 9, 10, 13
 .Lrfe_done:
-    popq  %r12
+    gas_pop r12
     ret
 
 .purgem fill_range
@@ -264,7 +264,7 @@ rejit_emit_test_char:
 .gas_comdat rejit_compile
 .globl rejit_compile
 rejit_compile:
-    pushq %rbp
+    gas_push rbp
     movq  %rsp, %rbp
     gas_push rbx, r12, r13, r14, r15
     subq  $40, %rsp             # local scratch slots
@@ -574,7 +574,7 @@ rejit_code_size:
 .gas_comdat rejit_destroy
 .globl rejit_destroy
 rejit_destroy:
-    pushq %r12
+    gas_push r12
     testq %rdi, %rdi
     jz    .Lrd_err
     movq  %rdi, %r12
@@ -589,5 +589,5 @@ rejit_destroy:
 .Lrd_err:
     movq  $EINVAL_NEG, %rax
 .Lrd_done:
-    popq  %r12
+    gas_pop r12
     ret
