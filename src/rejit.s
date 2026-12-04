@@ -47,6 +47,29 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
     call  jit_emit_u8
 .endm
 
+# Patch rel32 displacement slots to the current output offset.
+.macro patch_current slot
+    movq  %r12, %rdi
+    call  jit_pos
+    movq  %rax, %rdx
+    movq  %r12, %rdi
+    movq  \slot(%rsp), %rsi
+    call  jit_patch_rel32
+.endm
+
+# Also retain the shared target in %r15 for callers that need it later.
+.macro patch_current_many slots:vararg
+    movq  %r12, %rdi
+    call  jit_pos
+    movq  %rax, %r15
+    .irp slot, \slots
+        movq  %r12, %rdi
+        movq  \slot(%rsp), %rsi
+        movq  %r15, %rdx
+        call  jit_patch_rel32
+    .endr
+.endm
+
 .section .rodata
 # Tiny x86_64 instruction byte snippets emitted into JIT buffer:
 snippet sn_load_chk, 0x0F, 0xB6, 0x07, 0x84, 0xC0             # movzbl (%rdi), %eax; testb %al, %al
@@ -391,27 +414,12 @@ rejit_compile:
     movq  %rax, 24(%rsp)        # jmp next_step patch
 
     # fail block: xor eax,eax; ret
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %r15
-    movq  %r12, %rdi
-    movq  8(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
-    movq  %r12, %rdi
-    movq  16(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
+    patch_current_many 8, 16
 
     emit_snippet sn_ret0
 
     # patch jmp -> next_step (current pos)
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  24(%rsp), %rsi
-    call  jit_patch_rel32
+    patch_current 24
     jmp   .Lrc_em_next
 
 .Lrc_em_end:
@@ -422,12 +430,7 @@ rejit_compile:
     call  jit_jcc_rel32
     movq  %rax, 8(%rsp)
     emit_snippet sn_ret0
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  8(%rsp), %rsi
-    call  jit_patch_rel32
+    patch_current 8
     jmp   .Lrc_em_next
 
 .Lrc_em_opt:
@@ -452,25 +455,7 @@ rejit_compile:
     emit_byte 0xC3           # ret (eax == 1)
 
     # Patch jz, jnc, call, jz_try0 all to next_step!
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %r15
-    movq  %r12, %rdi
-    movq  8(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
-    movq  %r12, %rdi
-    movq  16(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
-    movq  %r12, %rdi
-    movq  24(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
-    movq  %r12, %rdi
-    movq  32(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
+    patch_current_many 8, 16, 24, 32
     jmp   .Lrc_em_next
 
 .Lrc_em_plus:
@@ -486,25 +471,10 @@ rejit_compile:
     call  jit_jmp_rel32
     movq  %rax, 24(%rsp)        # jmp star_body
 
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %r15
-    movq  %r12, %rdi
-    movq  8(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
-    movq  %r12, %rdi
-    movq  16(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
+    patch_current_many 8, 16
     emit_snippet sn_ret0
 
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  24(%rsp), %rsi
-    call  jit_patch_rel32
+    patch_current 24
     # fall through directly to Q_STAR!
 
 .Lrc_em_star:
@@ -529,17 +499,7 @@ rejit_compile:
     call  jit_patch_rel32
 
     # .Lback:
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %r15            # back_pos
-    movq  %r12, %rdi
-    movq  8(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
-    movq  %r12, %rdi
-    movq  16(%rsp), %rsi
-    movq  %r15, %rdx
-    call  jit_patch_rel32
+    patch_current_many 8, 16
 
     emit_byte 0x57           # pushq %rdi
     movq  %r12, %rdi
@@ -567,30 +527,15 @@ rejit_compile:
     call  jit_patch_rel32
 
     # .Lok: popq %rbx; ret
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  8(%rsp), %rsi
-    call  jit_patch_rel32
+    patch_current 8
     emit_snippet sn_pop_ret
 
     # .Lfail: popq %rbx; xorl %eax,%eax; ret
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  16(%rsp), %rsi
-    call  jit_patch_rel32
+    patch_current 16
     emit_snippet sn_pop_ret0
 
     # Patch call -> next_step (current pos)
-    movq  %r12, %rdi
-    call  jit_pos
-    movq  %rax, %rdx
-    movq  %r12, %rdi
-    movq  24(%rsp), %rsi
-    call  jit_patch_rel32
+    patch_current 24
 
 .Lrc_em_next:
     incq  %rbx
