@@ -57,6 +57,27 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
     movq  %rax, \slot
 .endm
 
+# Save a call or jump displacement offset for later patching.
+.macro emit_branch_slot emitter, slot, fail=
+    movq  %r12, %rdi
+    call  \emitter
+    .ifnb \fail
+        testq %rax, %rax
+        js    \fail
+    .endif
+    movq  %rax, \slot
+.endm
+
+# Emit an unconditional jump to an already known output offset.
+.macro emit_jump_to target
+    movq  %r12, %rdi
+    call  jit_jmp_rel32
+    movq  %rax, %rsi
+    movq  %r12, %rdi
+    movq  \target, %rdx
+    call  jit_patch_rel32
+.endm
+
 # Patch rel32 displacement slots to the current output offset.
 .macro patch_current slots:vararg
     .irp slot, \slots
@@ -382,9 +403,7 @@ rejit_compile:
 
     emit_snippet sn_inc_rdi
 
-    movq  %r12, %rdi
-    call  jit_jmp_rel32
-    movq  %rax, 24(%rsp)        # jmp next_step patch
+    emit_branch_slot jit_jmp_rel32, 24(%rsp)
 
     # fail block: xor eax,eax; ret
     patch_current 8, 16
@@ -409,11 +428,7 @@ rejit_compile:
 
     emit_byte 0x57           # pushq %rdi
     emit_snippet sn_inc_rdi
-    movq  %r12, %rdi
-    call  jit_call_rel32
-    testq %rax, %rax
-    js    .Lrc_free_jit
-    movq  %rax, 24(%rsp)        # call next_step
+    emit_branch_slot jit_call_rel32, 24(%rsp), .Lrc_free_jit
     emit_byte 0x5F           # popq %rdi
     emit_snippet sn_test_eax
     emit_jcc 0x84, 32(%rsp)
@@ -428,9 +443,7 @@ rejit_compile:
     emit_token_test
 
     emit_snippet sn_inc_rdi
-    movq  %r12, %rdi
-    call  jit_jmp_rel32
-    movq  %rax, 24(%rsp)        # jmp star_body
+    emit_branch_slot jit_jmp_rel32, 24(%rsp)
 
     patch_current 8, 16
     emit_snippet sn_ret0
@@ -448,12 +461,7 @@ rejit_compile:
     movq  %rax, 32(%rsp)        # scan_pos
     emit_token_test
     emit_snippet sn_inc_rdi
-    movq  %r12, %rdi
-    call  jit_jmp_rel32
-    movq  %rax, %rsi
-    movq  %r12, %rdi
-    movq  32(%rsp), %rdx        # jmp scan_pos
-    call  jit_patch_rel32
+    emit_jump_to 32(%rsp)
 
     # .Lback:
     movq  %r12, %rdi
@@ -462,11 +470,7 @@ rejit_compile:
     patch_current 8, 16
 
     emit_byte 0x57           # pushq %rdi
-    movq  %r12, %rdi
-    call  jit_call_rel32
-    testq %rax, %rax
-    js    .Lrc_free_jit
-    movq  %rax, 24(%rsp)        # call next_step
+    emit_branch_slot jit_call_rel32, 24(%rsp), .Lrc_free_jit
     emit_byte 0x5F           # popq %rdi
     emit_snippet sn_test_eax
     emit_jcc 0x85, 8(%rsp)         # jnz ok patch
@@ -475,12 +479,7 @@ rejit_compile:
     emit_jcc 0x84, 16(%rsp)        # je fail patch
 
     emit_snippet sn_dec_rdi
-    movq  %r12, %rdi
-    call  jit_jmp_rel32
-    movq  %rax, %rsi
-    movq  %r12, %rdi
-    movq  %r15, %rdx            # jmp back_pos
-    call  jit_patch_rel32
+    emit_jump_to %r15
 
     # .Lok: popq %rbx; ret
     patch_current 8
