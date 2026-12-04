@@ -1,6 +1,7 @@
 # src/rejit.s — Pure x86_64 Linux GAS Regex-to-Native-x86_64 JIT Compiler
 # Powered by `jit` (W^X executable memory emitter). Zero libc, strict System V ABI.
 
+.include "asmr-reuse/gas-macros/gas_je_cases.inc"
 .include "asmr-reuse/gas-macros/gas_push.inc"
 .include "asmr-reuse/gas-macros/gas_pop.inc"
 .include "asmr-reuse/gas-macros/gas_equ.inc"
@@ -209,12 +210,7 @@ rejit_bmap_invert:
 rejit_bmap_fill_escape:
     gas_push r12
     movq  %rdi, %r12
-    cmpb  $'d', %sil
-    je    .Lrfe_d
-    cmpb  $'w', %sil
-    je    .Lrfe_w
-    cmpb  $'s', %sil
-    je    .Lrfe_s
+    gas_je_cases b, %sil, $'d', .Lrfe_d, $'w', .Lrfe_w, $'s', .Lrfe_s
     # Literal escaped char
     jit_buffer_call rejit_bmap_set
     jmp   .Lrfe_done
@@ -305,14 +301,7 @@ rejit_compile:
     movb  $Q_ONCE, 2(%r15)
     movb  $TOK_CHAR, 3(%r15)
 
-    cmpb  $'$', %al
-    je    .Lrc_tok_end
-    cmpb  $'.', %al
-    je    .Lrc_tok_dot
-    cmpb  $'\\', %al
-    je    .Lrc_tok_esc
-    cmpb  $'[', %al
-    je    .Lrc_tok_cls
+    gas_je_cases b, %al, $'$', .Lrc_tok_end, $'.', .Lrc_tok_dot, $'\\', .Lrc_tok_esc, $'[', .Lrc_tok_cls
 
     # Plain literal
     consume_literal .Lrc_check_quant
