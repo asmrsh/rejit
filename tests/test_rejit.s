@@ -1,4 +1,5 @@
 # tests/test_rejit.s — Comprehensive native x86_64 JIT regex test suite
+.include "gas-macros/stack.inc"
 .include "rejit/rejit.inc"
 
 .section .rodata
@@ -31,9 +32,7 @@ s6_no: .asciz "abc world!"
 
 # check_re(rdi=pat, rsi=str, rdx=expected) -> exits with code 1..99 on failure
 check_re:
-    pushq %r12
-    pushq %r13
-    pushq %r14
+    gas_push r12, r13, r14
     movq  %rsi, %r12
     movq  %rdx, %r13
 
@@ -56,9 +55,7 @@ check_re:
     movq  %r14, %rdi
     call  rejit_destroy
 
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r14, r13, r12
     ret
 
 .globl _start

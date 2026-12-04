@@ -1,6 +1,7 @@
 # src/rejit.s — Pure x86_64 Linux GAS Regex-to-Native-x86_64 JIT Compiler
 # Powered by `jit` (W^X executable memory emitter). Zero libc, strict System V ABI.
 
+.include "gas-macros/stack.inc"
 .include "gas-macros/equ.inc"
 .include "gas-macros/elf.inc"
 .include "gas-macros/mmap.inc"
@@ -72,9 +73,7 @@ rejit_bmap_set:
 
 # Internal: rejit_bmap_set_range(rdi=bmap32, rsi=lo, rdx=hi)
 rejit_bmap_set_range:
-    pushq %r12
-    pushq %r13
-    pushq %r14
+    gas_push r12, r13, r14
     movq  %rdi, %r12
     movq  %rsi, %r13
     movq  %rdx, %r14
@@ -87,9 +86,7 @@ rejit_bmap_set_range:
     incq  %r13
     jmp   .Lrbsr_l
 .Lrbsr_done:
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r14, r13, r12
     ret
 
 # Internal: rejit_bmap_invert(rdi=bmap32) — inverts bits 1..255 (bit 0 stays 0)
@@ -167,17 +164,14 @@ rejit_emit_call_rel32:
     movq  %r12, %rdi
     xorq  %rsi, %rsi
     call  jit_emit_u32
-    popq  %rax
-    popq  %r12
+    gas_pop rax, r12
     ret
 
 # Internal: rejit_emit_test_char(rdi=jit, rsi=disp32) -> emits:
 #   movzbl (%rdi), %eax; testb %al, %al; jz +fail; btq %rax, disp32(%rsi); jnc +fail
 # Returns rax=pos of first jz rel32, rdx=pos of second jnc rel32
 rejit_emit_test_char:
-    pushq %r12
-    pushq %r13
-    pushq %r14
+    gas_push r12, r13, r14
     movq  %rdi, %r12            # jit
     movq  %rsi, %r13            # disp32
 
@@ -200,9 +194,7 @@ rejit_emit_test_char:
     movq  %rax, %rdx            # jnc patch pos
     movq  %r14, %rax            # jz patch pos
 
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r14, r13, r12
     ret
 
 # rejit_compile(rdi=pattern_cstr) -> rax = handle (or 0 on error)
@@ -211,11 +203,7 @@ rejit_emit_test_char:
 rejit_compile:
     pushq %rbp
     movq  %rsp, %rbp
-    pushq %rbx
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
+    gas_push rbx, r12, r13, r14, r15
     subq  $40, %rsp             # local scratch slots
 
     testq %rdi, %rdi
@@ -638,21 +626,14 @@ rejit_compile:
     xorq  %rax, %rax
 .Lrc_done:
     addq  $40, %rsp
-    popq  %r15
-    popq  %r14
-    popq  %r13
-    popq  %r12
-    popq  %rbx
-    popq  %rbp
+    gas_pop r15, r14, r13, r12, rbx, rbp
     ret
 
 # rejit_match(rdi=handle, rsi=text_cstr) -> rax = 1 if matched, 0 otherwise
 .gas_comdat rejit_match
 .globl rejit_match
 rejit_match:
-    pushq %r12
-    pushq %r13
-    pushq %r14
+    gas_push r12, r13, r14
     testq %rdi, %rdi
     jz    .Lrm_no
     testq %rsi, %rsi
@@ -687,9 +668,7 @@ rejit_match:
 .Lrm_no:
     xorq  %rax, %rax
 .Lrm_done:
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r14, r13, r12
     ret
 
 # rejit_code_size(rdi=handle) -> rax = emitted native x86_64 code bytes
