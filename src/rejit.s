@@ -216,8 +216,7 @@ rejit_bmap_fill_escape:
     cmpb  $'s', %sil
     je    .Lrfe_s
     # Literal escaped char
-    movq  %r12, %rdi
-    call  rejit_bmap_set
+    jit_buffer_call rejit_bmap_set
     jmp   .Lrfe_done
 .Lrfe_d:
     fill_range '0', '9'
