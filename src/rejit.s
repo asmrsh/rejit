@@ -7,8 +7,8 @@
 .include "asmr-reuse/gas-macros/gas_enum.inc"
 .include "asmr-reuse/gas-macros/.gas_comdat.inc"
 .include "asmr-reuse/gas-macros/gas_mmap_rw.inc"
+.include "linux/syscall.inc"
 
-.equ SYS_MUNMAP,        11
 .equ REJIT_PAGE_SIZE,   4096
 .equ EINVAL_NEG,        -22
 
@@ -526,10 +526,7 @@ rejit_compile:
     movq  %r12, %rdi
     call  jit_destroy
 .Lrc_free_fail:
-    movq  $SYS_MUNMAP, %rax
-    movq  %r13, %rdi
-    movq  $REJIT_PAGE_SIZE, %rsi
-    syscall
+    linux_syscall2 $LINUX_MUNMAP, %r13, $REJIT_PAGE_SIZE
 .Lrc_fail:
     xorq  %rax, %rax
 .Lrc_done:
@@ -604,10 +601,7 @@ rejit_destroy:
     jz    .Lrd_unmap
     call  jit_destroy
 .Lrd_unmap:
-    movq  $SYS_MUNMAP, %rax
-    movq  %r12, %rdi
-    movq  $REJIT_PAGE_SIZE, %rsi
-    syscall
+    linux_syscall2 $LINUX_MUNMAP, %r12, $REJIT_PAGE_SIZE
     xorq  %rax, %rax
     jmp   .Lrd_done
 .Lrd_err:
