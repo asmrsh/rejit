@@ -46,10 +46,12 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
     jmp   \next
 .endm
 
-# Define bytes and derive the emitted length from the same source.
-.macro snippet name, bytes:vararg
+# Assemble the JIT template in rodata and derive its emitted length.
+.macro snippet name, instructions:vararg
 \name:
-    .byte \bytes
+    .irp instruction, \instructions
+        \instruction
+    .endr
     .set .Llen_\name, . - \name
 .endm
 
@@ -139,19 +141,19 @@ gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 .endm
 
 .section .rodata
-# Tiny x86_64 instruction byte snippets emitted into JIT buffer:
-snippet sn_load_chk, 0x0F, 0xB6, 0x07, 0x84, 0xC0             # movzbl (%rdi), %eax; testb %al, %al
-snippet sn_btq_rsi, 0x48, 0x0F, 0xA3, 0x86                   # btq %rax, disp32(%rsi)  [+4B disp32]
-snippet sn_inc_rdi, 0x48, 0xFF, 0xC7                         # incq %rdi
-snippet sn_dec_rdi, 0x48, 0xFF, 0xCF                         # decq %rdi
-snippet sn_ret0, 0x31, 0xC0, 0xC3                         # xorl %eax, %eax; ret
-snippet sn_ret1, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3       # movl $1, %eax; ret
-snippet sn_cmp_nul, 0x80, 0x3F, 0x00                         # cmpb $0, (%rdi)
-snippet sn_push_rbx, 0x53, 0x48, 0x89, 0xFB                   # pushq %rbx; movq %rdi, %rbx
-snippet sn_cmp_rbx, 0x48, 0x39, 0xDF                         # cmpq %rbx, %rdi
-snippet sn_test_eax, 0x85, 0xC0                               # testl %eax, %eax
-snippet sn_pop_ret, 0x5B, 0xC3                               # popq %rbx; ret
-snippet sn_pop_ret0, 0x5B, 0x31, 0xC0, 0xC3                   # popq %rbx; xorl %eax, %eax; ret
+snippet sn_load_chk, "movzbl (%rdi), %eax", "testb %al, %al"
+# btq %rax, disp32(%rsi), with the JIT appending the four displacement bytes.
+snippet sn_btq_rsi, ".byte 0x48, 0x0f, 0xa3, 0x86"
+snippet sn_inc_rdi, "incq %rdi"
+snippet sn_dec_rdi, "decq %rdi"
+snippet sn_ret0, "xorl %eax, %eax", ret
+snippet sn_ret1, "movl $1, %eax", ret
+snippet sn_cmp_nul, "cmpb $0, (%rdi)"
+snippet sn_push_rbx, "pushq %rbx", "movq %rdi, %rbx"
+snippet sn_cmp_rbx, "cmpq %rbx, %rdi"
+snippet sn_test_eax, "testl %eax, %eax"
+snippet sn_pop_ret, "popq %rbx", ret
+snippet sn_pop_ret0, "popq %rbx", "xorl %eax, %eax", ret
 
 .section .text
 
