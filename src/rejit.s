@@ -28,6 +28,15 @@ gas_equ RH_, "JIT, 0", "ANCHORED, 8", "CODE_SIZE, 16", "NTOKENS, 24", "FN_PTR, 3
 
 gas_enum Q_, 0, ONCE, OPT, STAR, PLUS
 
+# Add the current byte to the token bitmap and resume parsing.
+.macro consume_literal next
+    movq  %rbx, %rdi
+    movq  %rax, %rsi
+    call  rejit_bmap_set
+    incq  %r12
+    jmp   \next
+.endm
+
 # Define bytes and derive the emitted length from the same source.
 .macro snippet name, bytes:vararg
 \name:
@@ -293,11 +302,7 @@ rejit_compile:
     je    .Lrc_tok_cls
 
     # Plain literal
-    movq  %rbx, %rdi
-    movq  %rax, %rsi
-    call  rejit_bmap_set
-    incq  %r12
-    jmp   .Lrc_check_quant
+    consume_literal .Lrc_check_quant
 
 .Lrc_tok_end:
     movb  $TOK_END_ANCHOR, 3(%r15)
@@ -349,11 +354,7 @@ rejit_compile:
     addq  $3, %r12
     jmp   .Lrc_cls_loop
 .Lrc_cls_single:
-    movq  %rbx, %rdi
-    movq  %rax, %rsi
-    call  rejit_bmap_set
-    incq  %r12
-    jmp   .Lrc_cls_loop
+    consume_literal .Lrc_cls_loop
 .Lrc_cls_end:
     incq  %r12                  # skip ']'
     cmpq  $0, 0(%rsp)
@@ -519,6 +520,12 @@ rejit_compile:
     gas_pop r15, r14, r13, r12, rbx, rbp
     ret
 
+.macro match_args
+    movq  RH_FN_PTR(%r12), %rdi
+    movq  %r13, %rsi
+    movq  %r14, %rdx
+.endm
+
 # rejit_match(rdi=handle, rsi=text_cstr) -> rax = 1 if matched, 0 otherwise
 .gas_comdat rejit_match
 .globl rejit_match
@@ -537,16 +544,12 @@ rejit_match:
     je    .Lrm_unanchored
 
     # Anchored (^): invoke JIT code once at start of string
-    movq  RH_FN_PTR(%r12), %rdi
-    movq  %r13, %rsi
-    movq  %r14, %rdx
+    match_args
     call  jit_call2
     jmp   .Lrm_done
 
 .Lrm_unanchored:
-    movq  RH_FN_PTR(%r12), %rdi
-    movq  %r13, %rsi
-    movq  %r14, %rdx
+    match_args
     call  jit_call2
     testq %rax, %rax
     jnz   .Lrm_done
