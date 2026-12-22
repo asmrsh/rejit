@@ -16,8 +16,11 @@ jobs:
       - name: Build & Test
         run: |
           asmr build
+          as --fatal-warnings -I include -I .asmr/include tests/test_rejit.s -o build/test_rejit.o
           bash tests/run_test.sh
       - name: Safety & Style Check
         run: |
-          asff check
+          asff check src
+          asff check include
+          (cd tests && asff check --no-asm .)
           asff format --check
